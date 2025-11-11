@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "796784011569",
+    "project_id": "mobile-competition-b136b",
+    "storage_bucket": "mobile-competition-b136b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:796784011569:android:f819e0cd2667af66dfa810",
+        "android_client_info": {
+          "package_name": "com.example.mobile_competition"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCKXNXgF830dd9t4zLJe-JUPHK88UvJGW0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
