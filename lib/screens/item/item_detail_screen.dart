@@ -5,8 +5,10 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:intl/intl.dart';
 import '../../services/firestore_service.dart';
 import '../../services/auth_service.dart';
+import '../../services/notification_service.dart';
 import '../../models/item_model.dart';
 import '../../models/user_model.dart';
+import '../../models/booking_model.dart';
 import '../../core/constants.dart';
 
 class ItemDetailScreen extends StatefulWidget {
@@ -21,10 +23,12 @@ class ItemDetailScreen extends StatefulWidget {
 class _ItemDetailScreenState extends State<ItemDetailScreen> {
   final _firestoreService = FirestoreService();
   final _authService = AuthService();
+  final _notificationService = NotificationService();
   ItemModel? _item;
   UserModel? _owner;
   UserModel? _currentUser;
   bool _isLoading = true;
+  bool _isCreatingBooking = false;
   DateTime? _selectedStartDate;
   DateTime? _selectedEndDate;
   String? _selectedStartTime;
@@ -125,6 +129,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     final days = _selectedEndDate!.difference(_selectedStartDate!).inDays + 1;
     final totalAmount = _item!.pricePerDay * days;
 
+    // TODO: Re-enable balance check when payment system is set up
+    // For now, allow booking without balance check for testing
+    /*
     if (_currentUser!.walletBalance < totalAmount) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -137,15 +144,71 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
       );
       return;
     }
+    */
 
-    // Navigate to booking confirmation
-    context.push('/booking/request', extra: {
-      'item': _item,
-      'startDate': _selectedStartDate,
-      'endDate': _selectedEndDate,
-      'startTime': _selectedStartTime,
-      'endTime': _selectedEndTime,
-    });
+    setState(() => _isCreatingBooking = true);
+
+    try {
+      // Create booking directly
+      final booking = BookingModel(
+        id: '',
+        itemId: _item!.id,
+        borrowerId: _currentUser!.id,
+        ownerId: _item!.ownerId,
+        startDate: _selectedStartDate!,
+        endDate: _selectedEndDate!,
+        startTime: _selectedStartTime,
+        endTime: _selectedEndTime,
+        status: BookingStatus.requested,
+        createdAt: DateTime.now(),
+        totalAmount: totalAmount,
+        deposit: _item!.deposit,
+      );
+
+      final bookingId = await _firestoreService
+          .createBooking(booking)
+          .timeout(
+            const Duration(seconds: 15),
+            onTimeout: () {
+              throw Exception('Booking creation timed out. Please check your internet connection.');
+            },
+          );
+
+      // Notify owner about new booking request
+      try {
+        await _notificationService.sendNotification(
+          userId: _item!.ownerId,
+          title: 'New Booking Request',
+          body: '${_currentUser!.displayName} wants to book "${_item!.title}"',
+        );
+      } catch (e) {
+        // Continue even if notification fails
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Booking request sent successfully!'),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      // Navigate to booking detail
+      context.push('/booking/$bookingId');
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error creating booking: ${e.toString()}'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isCreatingBooking = false);
+      }
+    }
   }
 
   @override
@@ -487,18 +550,28 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withOpacity(0.1),
-                    blurRadius: 10,
-                    offset: const Offset(0, -5),
+                    blurRadius: 4,
+                    offset: const Offset(0, -2),
                   ),
                 ],
               ),
               child: SafeArea(
-                child: ElevatedButton(
-                  onPressed: _requestBooking,
+                child: ElevatedButton.icon(
+                  onPressed: _isCreatingBooking ? null : _requestBooking,
+                  icon: _isCreatingBooking
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.send),
+                  label: Text(_isCreatingBooking ? 'Creating Booking...' : 'Request Booking'),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                   ),
-                  child: const Text('Request Booking'),
                 ),
               ),
             )

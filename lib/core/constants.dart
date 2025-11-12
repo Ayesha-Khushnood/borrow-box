@@ -59,5 +59,10 @@ class AppConstants {
   // Pagination
   static const int itemsPerPage = 20;
   static const int messagesPerPage = 50;
+
+  // Admin Credentials
+  static const String adminEmail = 'admin@borrowbox.com';
+  static const String adminPassword = 'Admin@123';
+  static const String adminDisplayName = 'Admin';
 }
 

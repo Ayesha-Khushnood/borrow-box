@@ -1,16 +1,152 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants.dart';
+import '../../services/auth_service.dart';
 
-class AdminDashboardScreen extends StatelessWidget {
+class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
 
   @override
+  State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
+}
+
+class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+  final _authService = AuthService();
+  bool _isCheckingAuth = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkAuthentication();
+  }
+
+  Future<void> _checkAuthentication() async {
+    final user = _authService.currentUser;
+    if (user == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please login to access admin panel'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        context.go('/login');
+      }
+      return;
+    }
+
+    // Check cached role first (works offline)
+    final prefs = await SharedPreferences.getInstance();
+    final cachedRole = prefs.getString('user_role');
+    final cachedEmail = prefs.getString('user_email');
+    
+    // If admin credentials match, allow access
+    if (cachedEmail == AppConstants.adminEmail && 
+        (cachedRole == 'admin' || user.email == AppConstants.adminEmail)) {
+      if (mounted) {
+        setState(() => _isCheckingAuth = false);
+      }
+      return;
+    }
+
+    // Try to get user data from Firestore (with timeout)
+    try {
+      final userData = await _authService
+          .getUserData(user.uid)
+          .timeout(
+            const Duration(seconds: 5),
+            onTimeout: () => null,
+          );
+      
+      if (userData != null) {
+        // Save to cache
+        await prefs.setString('user_role', userData.role.toString().split('.').last);
+        await prefs.setString('user_status', userData.status.toString().split('.').last);
+        
+        final role = userData.role.toString().split('.').last;
+        if (role != 'admin' &&
+            role != 'moderator' &&
+            role != 'support' &&
+            role != 'finance') {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('You do not have permission to access admin panel'),
+                backgroundColor: Colors.red,
+              ),
+            );
+            context.go('/home');
+          }
+          return;
+        }
+      } else {
+        // Firestore unavailable - check cached role
+        if (cachedRole != null &&
+            (cachedRole == 'admin' ||
+                cachedRole == 'moderator' ||
+                cachedRole == 'support' ||
+                cachedRole == 'finance')) {
+          // Use cached role
+        } else {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Unable to verify admin access. Please check your connection.'),
+                backgroundColor: Colors.orange,
+              ),
+            );
+            context.go('/home');
+          }
+          return;
+        }
+      }
+    } catch (e) {
+      // Network error - use cached role if available
+      if (cachedRole != null &&
+          (cachedRole == 'admin' ||
+              cachedRole == 'moderator' ||
+              cachedRole == 'support' ||
+              cachedRole == 'finance')) {
+        // Allow access with cached role
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Unable to verify admin access. Please check your connection.'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+          context.go('/home');
+        }
+        return;
+      }
+    }
+
+    if (mounted) {
+      setState(() => _isCheckingAuth = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (_isCheckingAuth) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Admin Dashboard'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () {
+            context.go('/login');
+          },
+        ),
       ),
       body: GridView.count(
         crossAxisCount: 2,

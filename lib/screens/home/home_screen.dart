@@ -49,7 +49,25 @@ class _HomeScreenState extends State<HomeScreen> {
         });
       }
     } catch (e) {
-      // Handle error
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: Colors.orange,
+            action: e.toString().contains('permanently denied') ||
+                    e.toString().contains('denied')
+                ? SnackBarAction(
+                    label: 'Settings',
+                    textColor: Colors.white,
+                    onPressed: () async {
+                      await _locationService.openLocationSettings();
+                    },
+                  )
+                : null,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
     }
   }
 

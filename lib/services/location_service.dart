@@ -1,33 +1,72 @@
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 class LocationService {
+  /// Check if location services are enabled
+  Future<bool> isLocationServiceEnabled() async {
+    return await Geolocator.isLocationServiceEnabled();
+  }
+
+  /// Check location permission status
+  Future<LocationPermission> checkLocationPermission() async {
+    return await Geolocator.checkPermission();
+  }
+
+  /// Request location permission
+  Future<LocationPermission> requestLocationPermission() async {
+    return await Geolocator.requestPermission();
+  }
+
+  /// Get current location with proper permission handling
   Future<Position?> getCurrentLocation() async {
-    bool serviceEnabled;
-    LocationPermission permission;
-
-    serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      return null;
-    }
-
-    permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        return null;
+    try {
+      // Check if location services are enabled
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        throw Exception(
+          'Location services are disabled. Please enable location services in your device settings.',
+        );
       }
-    }
 
-    if (permission == LocationPermission.deniedForever) {
-      return null;
-    }
+      // Check permission status
+      LocationPermission permission = await Geolocator.checkPermission();
+      
+      if (permission == LocationPermission.denied) {
+        // Request permission
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          throw Exception(
+            'Location permission is denied. Please grant location permission to use this feature.',
+          );
+        }
+      }
 
-    return await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-      ),
-    );
+      if (permission == LocationPermission.deniedForever) {
+        throw Exception(
+          'Location permission is permanently denied. Please enable it from app settings.',
+        );
+      }
+
+      // Get current position
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      ).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          throw Exception('Location request timed out. Please try again.');
+        },
+      );
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  /// Open app settings for location permission
+  Future<bool> openLocationSettings() async {
+    return await openAppSettings();
   }
 
   Future<String?> getAddressFromCoordinates(

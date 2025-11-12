@@ -1,4 +1,5 @@
 import 'package:go_router/go_router.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/signup_screen.dart';
 import '../screens/auth/forgot_password_screen.dart';
@@ -24,6 +25,17 @@ import '../screens/splash/splash_screen.dart';
 class AppRouter {
   static final GoRouter router = GoRouter(
     initialLocation: '/splash',
+    redirect: (context, state) {
+      final user = FirebaseAuth.instance.currentUser;
+      final isAdminRoute = state.matchedLocation.startsWith('/admin');
+      
+      // If accessing admin routes without being logged in, redirect to login
+      if (isAdminRoute && user == null) {
+        return '/login';
+      }
+      
+      return null; // No redirect needed
+    },
     routes: [
       GoRoute(
         path: '/splash',

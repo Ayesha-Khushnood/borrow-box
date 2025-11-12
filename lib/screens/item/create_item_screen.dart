@@ -84,18 +84,33 @@ class _CreateItemScreenState extends State<CreateItemScreen> {
         if (address != null && mounted) {
           _addressController.text = address;
         }
-      } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not get location. Please enter address manually and use "Get Coordinates" button.'),
-          ),
-        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Location obtained successfully!'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
       }
     } catch (e) {
       if (mounted) {
+        final errorMessage = e.toString().replaceFirst('Exception: ', '');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not get location: $e. Please enter address manually.'),
+            content: Text(errorMessage),
+            backgroundColor: Colors.red,
+            action: errorMessage.contains('permanently denied') ||
+                    errorMessage.contains('denied')
+                ? SnackBarAction(
+                    label: 'Settings',
+                    textColor: Colors.white,
+                    onPressed: () async {
+                      await _locationService.openLocationSettings();
+                    },
+                  )
+                : null,
+            duration: const Duration(seconds: 4),
           ),
         );
       }

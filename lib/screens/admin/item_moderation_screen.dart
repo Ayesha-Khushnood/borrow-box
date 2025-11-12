@@ -53,39 +53,90 @@ class ItemModerationScreen extends StatelessWidget {
   }
 }
 
-class _ItemModerationCard extends StatelessWidget {
+class _ItemModerationCard extends StatefulWidget {
   final ItemModel item;
 
   const _ItemModerationCard({required this.item});
 
+  @override
+  State<_ItemModerationCard> createState() => _ItemModerationCardState();
+}
+
+class _ItemModerationCardState extends State<_ItemModerationCard> {
+  bool _isApproving = false;
+  bool _isRejecting = false;
+
   Future<void> _approveItem(BuildContext context) async {
     final adminId = FirebaseAuth.instance.currentUser?.uid;
-    if (adminId == null) return;
+    if (adminId == null) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('You must be logged in to approve items'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
+    setState(() => _isApproving = true);
 
     try {
       await FirebaseFirestore.instance
           .collection(AppConstants.itemsCollection)
-          .doc(item.id)
+          .doc(widget.item.id)
           .update({
         'status': 'approved',
         'approvedAt': FieldValue.serverTimestamp(),
-      });
+        'isAvailable': true, // Make item available when approved
+      }).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          throw Exception('Request timed out. Please check your internet connection.');
+        },
+      );
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Item approved'), backgroundColor: Colors.green),
+          const SnackBar(
+            content: Text('Item approved successfully!'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 2),
+          ),
         );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
+          SnackBar(
+            content: Text('Error approving item: ${e.toString()}'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 4),
+          ),
         );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isApproving = false);
       }
     }
   }
 
   Future<void> _rejectItem(BuildContext context) async {
+    final adminId = FirebaseAuth.instance.currentUser?.uid;
+    if (adminId == null) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('You must be logged in to reject items'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
     final reasonController = TextEditingController();
     final result = await showDialog<bool>(
       context: context,
@@ -94,10 +145,12 @@ class _ItemModerationCard extends StatelessWidget {
         content: TextField(
           controller: reasonController,
           decoration: const InputDecoration(
-            labelText: 'Reason',
+            labelText: 'Reason for rejection',
+            hintText: 'Enter reason...',
             border: OutlineInputBorder(),
           ),
           maxLines: 3,
+          autofocus: true,
         ),
         actions: [
           TextButton(
@@ -105,7 +158,18 @@ class _ItemModerationCard extends StatelessWidget {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () {
+              if (reasonController.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please provide a reason for rejection'),
+                    backgroundColor: Colors.orange,
+                  ),
+                );
+                return;
+              }
+              Navigator.pop(context, true);
+            },
             child: const Text('Reject'),
           ),
         ],
@@ -114,25 +178,45 @@ class _ItemModerationCard extends StatelessWidget {
 
     if (result != true) return;
 
+    setState(() => _isRejecting = true);
+
     try {
       await FirebaseFirestore.instance
           .collection(AppConstants.itemsCollection)
-          .doc(item.id)
+          .doc(widget.item.id)
           .update({
         'status': 'rejected',
         'rejectionReason': reasonController.text.trim(),
-      });
+        'isAvailable': false, // Make item unavailable when rejected
+      }).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          throw Exception('Request timed out. Please check your internet connection.');
+        },
+      );
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Item rejected'), backgroundColor: Colors.orange),
+          const SnackBar(
+            content: Text('Item rejected successfully'),
+            backgroundColor: Colors.orange,
+            duration: Duration(seconds: 2),
+          ),
         );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
+          SnackBar(
+            content: Text('Error rejecting item: ${e.toString()}'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 4),
+          ),
         );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isRejecting = false);
       }
     }
   }
@@ -146,28 +230,99 @@ class _ItemModerationCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              item.title,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (widget.item.imageUrls.isNotEmpty) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.network(
+                      widget.item.imageUrls.first,
+                      width: 80,
+                      height: 80,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) {
+                        return Container(
+                          width: 80,
+                          height: 80,
+                          color: Colors.grey[300],
+                          child: const Icon(Icons.image_not_supported),
+                        );
+                      },
+                    ),
                   ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.item.title,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        widget.item.category,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Colors.grey[600],
+                            ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        widget.item.description,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Price: \$${widget.item.pricePerDay.toStringAsFixed(2)}/day',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(item.description),
             const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => _rejectItem(context),
-                    child: const Text('Reject'),
+                  child: OutlinedButton.icon(
+                    onPressed: _isRejecting || _isApproving
+                        ? null
+                        : () => _rejectItem(context),
+                    icon: _isRejecting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.close),
+                    label: Text(_isRejecting ? 'Rejecting...' : 'Reject'),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: ElevatedButton(
-                    onPressed: () => _approveItem(context),
-                    child: const Text('Approve'),
+                  child: ElevatedButton.icon(
+                    onPressed: _isApproving || _isRejecting
+                        ? null
+                        : () => _approveItem(context),
+                    icon: _isApproving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.check),
+                    label: Text(_isApproving ? 'Approving...' : 'Approve'),
                   ),
                 ),
               ],

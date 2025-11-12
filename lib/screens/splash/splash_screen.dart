@@ -23,37 +23,8 @@ class _SplashScreenState extends State<SplashScreen> {
 
     if (!mounted) return;
 
-    final user = _authService.currentUser;
-    if (user == null) {
-      context.go('/login');
-      return;
-    }
-
-    final userData = await _authService.getUserData(user.uid);
-    if (userData == null) {
-      context.go('/login');
-      return;
-    }
-
-    if (userData.status.toString().split('.').last != 'approved') {
-      context.go('/login');
-      return;
-    }
-
-    if (userData.city == null || userData.favoriteCategories.isEmpty) {
-      context.go('/onboarding');
-      return;
-    }
-
-    if (userData.role.toString().split('.').last == 'admin' ||
-        userData.role.toString().split('.').last == 'moderator' ||
-        userData.role.toString().split('.').last == 'support' ||
-        userData.role.toString().split('.').last == 'finance') {
-      context.go('/admin');
-      return;
-    }
-
-    context.go('/home');
+    // Simple flow: Always go to login
+    context.go('/login');
   }
 
   @override
