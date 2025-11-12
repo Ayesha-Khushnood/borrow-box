@@ -342,6 +342,12 @@ lib/
    - Add `google-services.json` to `android/app/`
    - Add `GoogleService-Info.plist` to `ios/Runner/`
    - Ensure Firebase is initialized in `main.dart`
+   - **Deploy Firestore Indexes** (IMPORTANT):
+     ```bash
+     firebase deploy --only firestore:indexes
+     ```
+     Or manually create indexes in Firebase Console using the links provided in error messages.
+     The `firestore.indexes.json` file contains all required composite indexes.
 
 4. **Run the app**
    ```bash

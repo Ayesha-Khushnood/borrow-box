@@ -31,14 +31,21 @@ class WalletService {
   }
 
   Stream<List<WalletTransactionModel>> getTransactionsStream(String userId) {
+    // Note: orderBy with where requires composite index
+    // For now, we'll sort client-side to avoid index requirement
+    // In production, create the composite index as shown in error messages
     return _firestore
         .collection(AppConstants.walletTransactionsCollection)
         .where('userId', isEqualTo: userId)
-        .orderBy('timestamp', descending: true)
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => WalletTransactionModel.fromFirestore(doc))
-            .toList());
+        .map((snapshot) {
+          final transactions = snapshot.docs
+              .map((doc) => WalletTransactionModel.fromFirestore(doc))
+              .toList();
+          // Sort by timestamp descending (client-side)
+          transactions.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+          return transactions;
+        });
   }
 
   Future<double> getWalletBalance(String userId) async {

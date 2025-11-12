@@ -17,7 +17,6 @@ class ItemModerationScreen extends StatelessWidget {
         stream: FirebaseFirestore.instance
             .collection(AppConstants.itemsCollection)
             .where('status', isEqualTo: 'pending')
-            .orderBy('createdAt', descending: true)
             .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -30,11 +29,21 @@ class ItemModerationScreen extends StatelessWidget {
             return const Center(child: Text('No pending items'));
           }
 
+          // Sort by createdAt descending (client-side to avoid index requirement)
+          final sortedItems = items.toList()
+            ..sort((a, b) {
+              final aData = a.data() as Map<String, dynamic>;
+              final bData = b.data() as Map<String, dynamic>;
+              final aDate = (aData['createdAt'] as Timestamp?)?.toDate() ?? DateTime(1970);
+              final bDate = (bData['createdAt'] as Timestamp?)?.toDate() ?? DateTime(1970);
+              return bDate.compareTo(aDate);
+            });
+
           return ListView.builder(
             padding: const EdgeInsets.all(16),
-            itemCount: items.length,
+            itemCount: sortedItems.length,
             itemBuilder: (context, index) {
-              final item = ItemModel.fromFirestore(items[index]);
+              final item = ItemModel.fromFirestore(sortedItems[index]);
               return _ItemModerationCard(item: item);
             },
           );

@@ -17,7 +17,6 @@ class BookingOversightScreen extends StatelessWidget {
         stream: FirebaseFirestore.instance
             .collection(AppConstants.bookingsCollection)
             .where('isLocked', isEqualTo: true)
-            .orderBy('createdAt', descending: true)
             .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -30,11 +29,21 @@ class BookingOversightScreen extends StatelessWidget {
             return const Center(child: Text('No locked bookings'));
           }
 
+          // Sort by createdAt descending (client-side to avoid index requirement)
+          final sortedBookings = bookings.toList()
+            ..sort((a, b) {
+              final aData = a.data() as Map<String, dynamic>;
+              final bData = b.data() as Map<String, dynamic>;
+              final aDate = (aData['createdAt'] as Timestamp?)?.toDate() ?? DateTime(1970);
+              final bDate = (bData['createdAt'] as Timestamp?)?.toDate() ?? DateTime(1970);
+              return bDate.compareTo(aDate);
+            });
+
           return ListView.builder(
             padding: const EdgeInsets.all(16),
-            itemCount: bookings.length,
+            itemCount: sortedBookings.length,
             itemBuilder: (context, index) {
-              final booking = BookingModel.fromFirestore(bookings[index]);
+              final booking = BookingModel.fromFirestore(sortedBookings[index]);
               return Card(
                 margin: const EdgeInsets.only(bottom: 16),
                 child: ListTile(

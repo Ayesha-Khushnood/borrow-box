@@ -69,7 +69,6 @@ dependencies:
   path_provider: ^2.1.2
 
   # Payments
-  flutter_stripe: ^11.1.0
   http: ^1.2.1
 
   # Utilities

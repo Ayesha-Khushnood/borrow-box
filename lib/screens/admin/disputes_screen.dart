@@ -15,7 +15,6 @@ class DisputesScreen extends StatelessWidget {
       body: StreamBuilder<QuerySnapshot>(
         stream: FirebaseFirestore.instance
             .collection(AppConstants.disputesCollection)
-            .orderBy('createdAt', descending: true)
             .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -28,11 +27,21 @@ class DisputesScreen extends StatelessWidget {
             return const Center(child: Text('No disputes'));
           }
 
+          // Sort by createdAt descending (client-side to avoid index requirement)
+          final sortedDisputes = disputes.toList()
+            ..sort((a, b) {
+              final aData = a.data() as Map<String, dynamic>;
+              final bData = b.data() as Map<String, dynamic>;
+              final aDate = (aData['createdAt'] as Timestamp?)?.toDate() ?? DateTime(1970);
+              final bDate = (bData['createdAt'] as Timestamp?)?.toDate() ?? DateTime(1970);
+              return bDate.compareTo(aDate);
+            });
+
           return ListView.builder(
             padding: const EdgeInsets.all(16),
-            itemCount: disputes.length,
+            itemCount: sortedDisputes.length,
             itemBuilder: (context, index) {
-              final dispute = DisputeModel.fromFirestore(disputes[index]);
+              final dispute = DisputeModel.fromFirestore(sortedDisputes[index]);
               return Card(
                 margin: const EdgeInsets.only(bottom: 16),
                 child: ListTile(

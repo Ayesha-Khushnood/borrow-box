@@ -26,7 +26,6 @@ class _UserApprovalScreenState extends State<UserApprovalScreen> {
         stream: _firestore
             .collection(AppConstants.usersCollection)
             .where('status', isEqualTo: 'pending')
-            .orderBy('createdAt', descending: true)
             .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -45,11 +44,21 @@ class _UserApprovalScreenState extends State<UserApprovalScreen> {
             );
           }
 
+          // Sort by createdAt descending (client-side to avoid index requirement)
+          final sortedUsers = users.toList()
+            ..sort((a, b) {
+              final aData = a.data() as Map<String, dynamic>;
+              final bData = b.data() as Map<String, dynamic>;
+              final aDate = (aData['createdAt'] as Timestamp?)?.toDate() ?? DateTime(1970);
+              final bDate = (bData['createdAt'] as Timestamp?)?.toDate() ?? DateTime(1970);
+              return bDate.compareTo(aDate);
+            });
+
           return ListView.builder(
             padding: const EdgeInsets.all(16),
-            itemCount: users.length,
+            itemCount: sortedUsers.length,
             itemBuilder: (context, index) {
-              final userDoc = users[index];
+              final userDoc = sortedUsers[index];
               final user = UserModel.fromFirestore(userDoc);
               return _UserApprovalCard(user: user);
             },

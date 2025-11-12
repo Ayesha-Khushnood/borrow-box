@@ -16,7 +16,6 @@ class ReviewsModerationScreen extends StatelessWidget {
         stream: FirebaseFirestore.instance
             .collection(AppConstants.reviewsCollection)
             .where('status', isEqualTo: 'reported')
-            .orderBy('createdAt', descending: true)
             .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -29,11 +28,21 @@ class ReviewsModerationScreen extends StatelessWidget {
             return const Center(child: Text('No reported reviews'));
           }
 
+          // Sort by createdAt descending (client-side to avoid index requirement)
+          final sortedReviews = reviews.toList()
+            ..sort((a, b) {
+              final aData = a.data() as Map<String, dynamic>;
+              final bData = b.data() as Map<String, dynamic>;
+              final aDate = (aData['createdAt'] as Timestamp?)?.toDate() ?? DateTime(1970);
+              final bDate = (bData['createdAt'] as Timestamp?)?.toDate() ?? DateTime(1970);
+              return bDate.compareTo(aDate);
+            });
+
           return ListView.builder(
             padding: const EdgeInsets.all(16),
-            itemCount: reviews.length,
+            itemCount: sortedReviews.length,
             itemBuilder: (context, index) {
-              final review = ReviewModel.fromFirestore(reviews[index]);
+              final review = ReviewModel.fromFirestore(sortedReviews[index]);
               return Card(
                 margin: const EdgeInsets.only(bottom: 16),
                 child: ListTile(

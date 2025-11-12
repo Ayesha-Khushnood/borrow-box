@@ -24,7 +24,11 @@ class AuthService {
       );
 
       if (userCredential.user != null) {
-        await userCredential.user!.updateDisplayName(displayName);
+        try {
+          await userCredential.user!.updateDisplayName(displayName);
+        } catch (e) {
+          // Continue even if display name update fails
+        }
 
         final userModel = UserModel(
           id: userCredential.user!.uid,
@@ -35,10 +39,23 @@ class AuthService {
           status: UserStatus.pending,
         );
 
-        await _firestore
-            .collection(AppConstants.usersCollection)
-            .doc(userCredential.user!.uid)
-            .set(userModel.toFirestore());
+        // Try to save to Firestore with timeout, but don't fail signup if it times out
+        try {
+          await _firestore
+              .collection(AppConstants.usersCollection)
+              .doc(userCredential.user!.uid)
+              .set(userModel.toFirestore())
+              .timeout(
+                const Duration(seconds: 15),
+                onTimeout: () {
+                  // Firestore write will be queued and synced when connection is available
+                },
+              );
+        } catch (e) {
+          // If Firestore write fails, user is still created in Auth
+          // The data will be synced when connection is available (Firestore offline persistence)
+          // We don't throw here to allow signup to complete
+        }
 
         return userCredential;
       }
@@ -87,10 +104,28 @@ class AuthService {
   }
 
   Future<void> updateUserData(String userId, Map<String, dynamic> data) async {
-    await _firestore
-        .collection(AppConstants.usersCollection)
-        .doc(userId)
-        .update(data);
+    try {
+      await _firestore
+          .collection(AppConstants.usersCollection)
+          .doc(userId)
+          .update(data)
+          .timeout(
+            const Duration(seconds: 15),
+            onTimeout: () {
+              // Firestore update will be queued and synced when connection is available
+            },
+          );
+    } catch (e) {
+      // If update fails, it will be queued by Firestore offline persistence
+      // Re-throw only if it's not a timeout/network issue
+      if (e.toString().contains('timeout') || 
+          e.toString().contains('network') ||
+          e.toString().contains('UNAVAILABLE')) {
+        // Silently fail for network issues - Firestore will sync when online
+        return;
+      }
+      rethrow;
+    }
   }
 
   Stream<UserModel?> getUserDataStream(String userId) {

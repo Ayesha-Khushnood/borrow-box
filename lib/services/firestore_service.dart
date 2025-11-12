@@ -18,10 +18,14 @@ class FirestoreService {
     double? maxPrice,
     String? sortBy,
   }) {
+    // Start with base query - only filter by status first to avoid index requirement
     Query query = _firestore
         .collection(AppConstants.itemsCollection)
-        .where('status', isEqualTo: 'approved')
-        .where('isAvailable', isEqualTo: true);
+        .where('status', isEqualTo: 'approved');
+
+    // Note: Adding multiple where clauses with orderBy requires composite indexes
+    // For now, we'll filter isAvailable client-side to avoid index requirement
+    // In production, create the composite index as shown in error messages
 
     if (category != null && category.isNotEmpty) {
       query = query.where('category', isEqualTo: category);
@@ -35,20 +39,17 @@ class FirestoreService {
       query = query.where('pricePerDay', isLessThanOrEqualTo: maxPrice);
     }
 
-    if (sortBy == 'distance' && userLat != null && userLon != null) {
-      // Note: Firestore doesn't support distance sorting natively
-      // This would need to be done client-side or using GeoFirestore
-      query = query.orderBy('createdAt', descending: true);
-    } else if (sortBy == 'rating') {
-      query = query.orderBy('rating', descending: true);
-    } else {
-      query = query.orderBy('createdAt', descending: true);
-    }
+    // Only order by createdAt if we don't have other filters that require indexes
+    // For now, we'll sort client-side to avoid index requirements
+    // query = query.orderBy('createdAt', descending: true);
 
     return query.snapshots().map((snapshot) {
       var items = snapshot.docs
           .map((doc) => ItemModel.fromFirestore(doc))
           .toList();
+
+      // Filter by isAvailable client-side (to avoid index requirement)
+      items = items.where((item) => item.isAvailable).toList();
 
       // Filter by distance if needed
       if (maxDistance != null && userLat != null && userLon != null) {
@@ -66,6 +67,11 @@ class FirestoreService {
           final distB = b.calculateDistance(userLat, userLon);
           return distA.compareTo(distB);
         });
+      } else if (sortBy == 'rating') {
+        items.sort((a, b) => b.rating.compareTo(a.rating));
+      } else {
+        // Sort by createdAt descending (client-side)
+        items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       }
 
       return items;
@@ -110,12 +116,17 @@ class FirestoreService {
       query = query.where('ownerId', isEqualTo: userId);
     }
 
-    return query
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => BookingModel.fromFirestore(doc))
-            .toList());
+    // Note: orderBy with where requires composite index
+    // For now, we'll sort client-side to avoid index requirement
+    // In production, create the composite index as shown in error messages
+    return query.snapshots().map((snapshot) {
+      final bookings = snapshot.docs
+          .map((doc) => BookingModel.fromFirestore(doc))
+          .toList();
+      // Sort by createdAt descending (client-side)
+      bookings.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return bookings;
+    });
   }
 
   Future<BookingModel?> getBooking(String bookingId) async {
@@ -146,14 +157,21 @@ class FirestoreService {
 
   // Messages
   Stream<List<MessageModel>> getMessagesStream(String bookingId) {
+    // Note: orderBy with where requires composite index
+    // For now, we'll sort client-side to avoid index requirement
+    // In production, create the composite index as shown in error messages
     return _firestore
         .collection(AppConstants.messagesCollection)
         .where('bookingId', isEqualTo: bookingId)
-        .orderBy('timestamp', descending: false)
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => MessageModel.fromFirestore(doc))
-            .toList());
+        .map((snapshot) {
+          final messages = snapshot.docs
+              .map((doc) => MessageModel.fromFirestore(doc))
+              .toList();
+          // Sort by timestamp ascending (client-side)
+          messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+          return messages;
+        });
   }
 
   Future<String> sendMessage(MessageModel message) async {

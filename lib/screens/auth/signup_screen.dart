@@ -69,19 +69,20 @@ class _SignUpScreenState extends State<SignUpScreen> {
   Future<void> _signUp() async {
     if (!_formKey.currentState!.validate()) return;
 
-    if (_cnicController.text.isEmpty && _cnicFrontImage == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please provide CNIC number or upload CNIC images'),
-        ),
-      );
-      return;
-    }
+    // Make KYC optional for now - can be added later
+    // if (_cnicController.text.isEmpty && _cnicFrontImage == null) {
+    //   ScaffoldMessenger.of(context).showSnackBar(
+    //     const SnackBar(
+    //       content: Text('Please provide CNIC number or upload CNIC images'),
+    //     ),
+    //   );
+    //   return;
+    // }
 
     setState(() => _isLoading = true);
 
     try {
-      // Create user account
+      // Create user account with timeout
       final userCredential = await _authService.signUp(
         email: _emailController.text.trim(),
         password: _passwordController.text,
@@ -89,47 +90,123 @@ class _SignUpScreenState extends State<SignUpScreen> {
         phoneNumber: _phoneController.text.trim().isEmpty
             ? null
             : _phoneController.text.trim(),
+      ).timeout(
+        const Duration(seconds: 30),
+        onTimeout: () {
+          throw Exception('Sign up timed out. Please check your internet connection.');
+        },
       );
 
       if (userCredential?.user == null) {
         throw Exception('Failed to create user');
       }
 
-      // Upload KYC images if provided
+      // Upload KYC images if provided (with timeout)
       String? cnicFrontUrl;
       String? cnicBackUrl;
 
       if (_cnicFrontImage != null) {
-        cnicFrontUrl = await _storageService.uploadKYCImage(
-          userCredential!.user!.uid,
-          _cnicFrontImage!,
-          'front',
-        );
+        try {
+          cnicFrontUrl = await _storageService
+              .uploadKYCImage(
+                userCredential!.user!.uid,
+                _cnicFrontImage!,
+                'front',
+              )
+              .timeout(
+                const Duration(seconds: 20),
+                onTimeout: () {
+                  throw Exception('Image upload timed out');
+                },
+              );
+        } catch (e) {
+          // If upload fails, continue without image (can be uploaded later)
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Warning: Could not upload CNIC front image: $e'),
+                backgroundColor: Colors.orange,
+              ),
+            );
+          }
+        }
       }
 
       if (_cnicBackImage != null) {
-        cnicBackUrl = await _storageService.uploadKYCImage(
-          userCredential!.user!.uid,
-          _cnicBackImage!,
-          'back',
-        );
+        try {
+          cnicBackUrl = await _storageService
+              .uploadKYCImage(
+                userCredential!.user!.uid,
+                _cnicBackImage!,
+                'back',
+              )
+              .timeout(
+                const Duration(seconds: 20),
+                onTimeout: () {
+                  throw Exception('Image upload timed out');
+                },
+              );
+        } catch (e) {
+          // If upload fails, continue without image (can be uploaded later)
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Warning: Could not upload CNIC back image: $e'),
+                backgroundColor: Colors.orange,
+              ),
+            );
+          }
+        }
       }
 
-      // Update user with KYC info
-      final kycInfo = KYCInfo(
-        cnicNumber: _cnicController.text.trim().isEmpty
-            ? null
-            : _cnicController.text.trim(),
-        cnicFrontImageUrl: cnicFrontUrl,
-        cnicBackImageUrl: cnicBackUrl,
-        status: KYCStatus.pending,
-        submittedAt: DateTime.now(),
-      );
+      // Update user with KYC info only if provided (with timeout)
+      if (_cnicController.text.trim().isNotEmpty ||
+          cnicFrontUrl != null ||
+          cnicBackUrl != null) {
+        try {
+          final kycInfo = KYCInfo(
+            cnicNumber: _cnicController.text.trim().isEmpty
+                ? null
+                : _cnicController.text.trim(),
+            cnicFrontImageUrl: cnicFrontUrl,
+            cnicBackImageUrl: cnicBackUrl,
+            status: KYCStatus.pending,
+            submittedAt: DateTime.now(),
+          );
 
-      await _authService.updateUserData(
-        userCredential!.user!.uid,
-        {'kycInfo': kycInfo.toMap()},
-      );
+          await _authService
+              .updateUserData(
+                userCredential!.user!.uid,
+                {'kycInfo': kycInfo.toMap()},
+              )
+              .timeout(
+                const Duration(seconds: 15),
+                onTimeout: () {
+                  // Continue even if KYC update fails - it can be updated later
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Account created but KYC info update timed out. You can update it later.',
+                        ),
+                        backgroundColor: Colors.orange,
+                      ),
+                    );
+                  }
+                },
+              );
+        } catch (e) {
+          // Continue even if KYC update fails
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Warning: Could not update KYC info: $e'),
+                backgroundColor: Colors.orange,
+              ),
+            );
+          }
+        }
+      }
 
       if (!mounted) return;
 

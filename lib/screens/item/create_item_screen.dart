@@ -69,6 +69,7 @@ class _CreateItemScreenState extends State<CreateItemScreen> {
   }
 
   Future<void> _getCurrentLocation() async {
+    setState(() => _isLoading = true);
     try {
       final position = await _locationService.getCurrentLocation();
       if (position != null && mounted) {
@@ -83,14 +84,82 @@ class _CreateItemScreenState extends State<CreateItemScreen> {
         if (address != null && mounted) {
           _addressController.text = address;
         }
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not get location. Please enter address manually and use "Get Coordinates" button.'),
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not get location. Please enter manually.'),
+          SnackBar(
+            content: Text('Could not get location: $e. Please enter address manually.'),
           ),
         );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _getCoordinatesFromAddress() async {
+    if (_addressController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter an address first')),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    try {
+      final position = await _locationService.getCoordinatesFromAddress(
+        _addressController.text.trim(),
+      );
+      if (position != null && mounted) {
+        setState(() {
+          _latitude = position.latitude;
+          _longitude = position.longitude;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Location coordinates set successfully!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not find coordinates for this address. Using default location.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        // Set default coordinates (Karachi center) if geocoding fails
+        setState(() {
+          _latitude = 24.8607;
+          _longitude = 67.0011;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error getting coordinates: $e. Using default location.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        // Set default coordinates (Karachi center) if geocoding fails
+        setState(() {
+          _latitude = 24.8607;
+          _longitude = 67.0011;
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
       }
     }
   }
@@ -131,13 +200,35 @@ class _CreateItemScreenState extends State<CreateItemScreen> {
         return;
       }
 
+      // If location not set, try to get from address or use default
       if (_latitude == null || _longitude == null) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Please set location')),
-          );
+        if (_addressController.text.trim().isNotEmpty) {
+          // Try to get coordinates from address
+          try {
+            final position = await _locationService.getCoordinatesFromAddress(
+              _addressController.text.trim(),
+            );
+            if (position != null) {
+              _latitude = position.latitude;
+              _longitude = position.longitude;
+            } else {
+              // Use default coordinates (Karachi center) if geocoding fails
+              _latitude = 24.8607;
+              _longitude = 67.0011;
+            }
+          } catch (e) {
+            // Use default coordinates if geocoding fails
+            _latitude = 24.8607;
+            _longitude = 67.0011;
+          }
+        } else {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Please enter address or set location')),
+            );
+          }
+          return;
         }
-        return;
       }
 
     setState(() => _isLoading = true);
@@ -149,15 +240,46 @@ class _CreateItemScreenState extends State<CreateItemScreen> {
         return;
       }
 
-      // Upload images
+      // Upload images with timeout
       final imageUrls = <String>[];
       for (int i = 0; i < _images.length; i++) {
-        final url = await _storageService.uploadItemImage(
-          'temp', // Will be updated after item creation
-          _images[i],
-          i,
-        );
-        imageUrls.add(url);
+        try {
+          final url = await _storageService
+              .uploadItemImage(
+                'temp', // Will be updated after item creation
+                _images[i],
+                i,
+              )
+              .timeout(
+                const Duration(seconds: 30),
+                onTimeout: () {
+                  throw Exception('Image ${i + 1} upload timed out');
+                },
+              );
+          imageUrls.add(url);
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Failed to upload image ${i + 1}: $e'),
+                backgroundColor: Colors.orange,
+              ),
+            );
+          }
+          // Continue with other images
+        }
+      }
+
+      if (imageUrls.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Failed to upload any images. Please try again.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
       }
 
       // Create item
@@ -185,7 +307,14 @@ class _CreateItemScreenState extends State<CreateItemScreen> {
         createdAt: DateTime.now(),
       );
 
-      await _firestoreService.createItem(item);
+      await _firestoreService
+          .createItem(item)
+          .timeout(
+            const Duration(seconds: 20),
+            onTimeout: () {
+              throw Exception('Item creation timed out. Please check your internet connection.');
+            },
+          );
 
       // Update image paths with actual item ID
       // Note: In production, you might want to re-upload with correct paths
@@ -406,31 +535,51 @@ class _CreateItemScreenState extends State<CreateItemScreen> {
                     ),
               ),
               const SizedBox(height: 16),
+              TextFormField(
+                controller: _addressController,
+                decoration: const InputDecoration(
+                  labelText: 'Address *',
+                  border: OutlineInputBorder(),
+                  helperText: 'Enter full address',
+                ),
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Please enter address';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
-                    child: TextFormField(
-                      controller: _addressController,
-                      decoration: const InputDecoration(
-                        labelText: 'Address *',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Please enter address';
-                        }
-                        return null;
-                      },
+                    child: OutlinedButton.icon(
+                      onPressed: _isLoading ? null : _getCurrentLocation,
+                      icon: const Icon(Icons.my_location),
+                      label: const Text('Use Current Location'),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  IconButton(
-                    icon: const Icon(Icons.my_location),
-                    onPressed: _getCurrentLocation,
-                    tooltip: 'Use current location',
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _isLoading ? null : _getCoordinatesFromAddress,
+                      icon: const Icon(Icons.search),
+                      label: const Text('Get Coordinates'),
+                    ),
                   ),
                 ],
               ),
+              if (_latitude != null && _longitude != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Location set: ${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.green[700],
+                    ),
+                  ),
+                ),
               const SizedBox(height: 24),
               Text(
                 'Rules',

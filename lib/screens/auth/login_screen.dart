@@ -196,6 +196,15 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: () => context.go('/admin'),
+                  icon: const Icon(Icons.admin_panel_settings),
+                  label: const Text('Admin Panel'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.orange,
+                  ),
+                ),
               ],
             ),
           ),
