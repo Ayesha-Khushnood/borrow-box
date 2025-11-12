@@ -91,7 +91,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
             ? null
             : _phoneController.text.trim(),
       ).timeout(
-        const Duration(seconds: 30),
+        const Duration(seconds: 10),
         onTimeout: () {
           throw Exception('Sign up timed out. Please check your internet connection.');
         },
@@ -114,7 +114,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 'front',
               )
               .timeout(
-                const Duration(seconds: 20),
+                const Duration(seconds: 8),
                 onTimeout: () {
                   throw Exception('Image upload timed out');
                 },
@@ -141,7 +141,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 'back',
               )
               .timeout(
-                const Duration(seconds: 20),
+                const Duration(seconds: 8),
                 onTimeout: () {
                   throw Exception('Image upload timed out');
                 },
@@ -180,7 +180,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 {'kycInfo': kycInfo.toMap()},
               )
               .timeout(
-                const Duration(seconds: 15),
+                const Duration(seconds: 5),
                 onTimeout: () {
                   // Continue even if KYC update fails - it can be updated later
                   if (mounted) {

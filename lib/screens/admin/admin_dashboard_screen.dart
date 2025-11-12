@@ -57,7 +57,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       final userData = await _authService
           .getUserData(user.uid)
           .timeout(
-            const Duration(seconds: 5),
+            const Duration(seconds: 3),
             onTimeout: () => null,
           );
       

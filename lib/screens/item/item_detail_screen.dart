@@ -168,22 +168,20 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
       final bookingId = await _firestoreService
           .createBooking(booking)
           .timeout(
-            const Duration(seconds: 15),
+            const Duration(seconds: 5),
             onTimeout: () {
               throw Exception('Booking creation timed out. Please check your internet connection.');
             },
           );
 
-      // Notify owner about new booking request
-      try {
-        await _notificationService.sendNotification(
-          userId: _item!.ownerId,
-          title: 'New Booking Request',
-          body: '${_currentUser!.displayName} wants to book "${_item!.title}"',
-        );
-      } catch (e) {
+      // Notify owner about new booking request (non-blocking)
+      _notificationService.sendNotification(
+        userId: _item!.ownerId,
+        title: 'New Booking Request',
+        body: '${_currentUser!.displayName} wants to book "${_item!.title}"',
+      ).catchError((e) {
         // Continue even if notification fails
-      }
+      });
 
       if (!mounted) return;
 

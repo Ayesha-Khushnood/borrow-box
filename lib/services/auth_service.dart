@@ -46,7 +46,7 @@ class AuthService {
               .doc(userCredential.user!.uid)
               .set(userModel.toFirestore())
               .timeout(
-                const Duration(seconds: 15),
+                const Duration(seconds: 5),
                 onTimeout: () {
                   // Firestore write will be queued and synced when connection is available
                 },
@@ -92,7 +92,13 @@ class AuthService {
       final doc = await _firestore
           .collection(AppConstants.usersCollection)
           .doc(userId)
-          .get();
+          .get()
+          .timeout(
+            const Duration(seconds: 3),
+            onTimeout: () {
+              throw Exception('Timeout');
+            },
+          );
 
       if (doc.exists) {
         return UserModel.fromFirestore(doc);
@@ -110,7 +116,7 @@ class AuthService {
           .doc(userId)
           .update(data)
           .timeout(
-            const Duration(seconds: 15),
+            const Duration(seconds: 5),
             onTimeout: () {
               // Firestore update will be queued and synced when connection is available
             },

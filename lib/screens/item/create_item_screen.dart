@@ -266,7 +266,7 @@ class _CreateItemScreenState extends State<CreateItemScreen> {
                 i,
               )
               .timeout(
-                const Duration(seconds: 30),
+                const Duration(seconds: 10),
                 onTimeout: () {
                   throw Exception('Image ${i + 1} upload timed out');
                 },
@@ -325,7 +325,7 @@ class _CreateItemScreenState extends State<CreateItemScreen> {
       await _firestoreService
           .createItem(item)
           .timeout(
-            const Duration(seconds: 20),
+            const Duration(seconds: 5),
             onTimeout: () {
               throw Exception('Item creation timed out. Please check your internet connection.');
             },

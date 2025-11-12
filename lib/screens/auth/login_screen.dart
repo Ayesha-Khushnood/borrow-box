@@ -62,9 +62,11 @@ class _LoginScreenState extends State<LoginScreen> {
           }
         }
 
-        // Ensure admin user exists in Firestore
+        // Ensure admin user exists in Firestore (non-blocking)
         if (userCredential?.user != null) {
-          await _ensureAdminUserExists(userCredential!.user!.uid);
+          _ensureAdminUserExists(userCredential!.user!.uid).catchError((e) {
+            // Ignore errors - will sync when online
+          });
         }
       } else {
         // Regular user login
@@ -95,13 +97,13 @@ class _LoginScreenState extends State<LoginScreen> {
           return;
         }
 
-        // Try to get user data from Firestore (with timeout)
+        // Try to get user data from Firestore (with short timeout)
         UserModel? userData;
         try {
           userData = await _authService
               .getUserData(user.uid)
               .timeout(
-                const Duration(seconds: 5),
+                const Duration(seconds: 3),
                 onTimeout: () => null,
               );
         } catch (e) {
@@ -216,7 +218,7 @@ class _LoginScreenState extends State<LoginScreen> {
           .collection(AppConstants.usersCollection)
           .doc(userId)
           .get()
-          .timeout(const Duration(seconds: 10));
+          .timeout(const Duration(seconds: 5));
 
       if (!userDoc.exists) {
         // Create admin user in Firestore
@@ -234,7 +236,7 @@ class _LoginScreenState extends State<LoginScreen> {
             .collection(AppConstants.usersCollection)
             .doc(userId)
             .set(adminUser.toFirestore())
-            .timeout(const Duration(seconds: 10));
+            .timeout(const Duration(seconds: 5));
       } else {
         // Update existing user to ensure admin role and approved status
         await FirebaseFirestore.instance
@@ -244,7 +246,7 @@ class _LoginScreenState extends State<LoginScreen> {
           'role': 'admin',
           'status': 'approved',
           'approvedAt': FieldValue.serverTimestamp(),
-        }).timeout(const Duration(seconds: 10));
+        }).timeout(const Duration(seconds: 5));
       }
     } catch (e) {
       // If Firestore update fails, continue - it will sync later

@@ -91,7 +91,7 @@ class _ItemModerationCardState extends State<_ItemModerationCard> {
         'approvedAt': FieldValue.serverTimestamp(),
         'isAvailable': true, // Make item available when approved
       }).timeout(
-        const Duration(seconds: 15),
+        const Duration(seconds: 5),
         onTimeout: () {
           throw Exception('Request timed out. Please check your internet connection.');
         },
@@ -189,7 +189,7 @@ class _ItemModerationCardState extends State<_ItemModerationCard> {
         'rejectionReason': reasonController.text.trim(),
         'isAvailable': false, // Make item unavailable when rejected
       }).timeout(
-        const Duration(seconds: 15),
+        const Duration(seconds: 5),
         onTimeout: () {
           throw Exception('Request timed out. Please check your internet connection.');
         },
